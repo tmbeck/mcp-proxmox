@@ -51,9 +51,9 @@ The MCP server can be configured in Cursor's MCP settings:
     "proxmox-mcp": {
       "command": "python",
       "args": ["-m", "proxmox_mcp.server"],
-      "cwd": "/Users/bsahane/Developer/cursor/mcp-proxmox",
+      "cwd": "~/mcp-proxmox",
       "env": {
-        "PYTHONPATH": "/Users/bsahane/Developer/cursor/mcp-proxmox/src"
+        "PYTHONPATH": "~/mcp-proxmox/src"
       }
     }
   }

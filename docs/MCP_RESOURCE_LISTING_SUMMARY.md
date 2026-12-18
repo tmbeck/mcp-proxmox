@@ -152,16 +152,16 @@ python list_proxmox_resources.py
 ## 🔗 MCP Server Integration
 
 ### Configuration
-The `proxmox-mcp-server` is configured in `/Users/bsahane/.cursor/mcp.json`:
+The `proxmox-mcp-server` is configured in `~/.cursor/mcp.json`:
 
 ```json
 {
   "proxmox-mcp-server": {
-    "command": "/Users/bsahane/Developer/cursor/mcp-proxmox/.venv/bin/python",
+    "command": "~/mcp-proxmox/.venv/bin/python",
     "args": ["-m", "proxmox_mcp.server"],
-    "cwd": "/Users/bsahane/Developer/cursor/mcp-proxmox",
+    "cwd": "~/mcp-proxmox",
     "env": {
-      "PYTHONPATH": "/Users/bsahane/Developer/cursor/mcp-proxmox/src"
+      "PYTHONPATH": "~/mcp-proxmox/src"
     }
   }
 }
@@ -190,7 +190,7 @@ The `proxmox-mcp-server` is configured in `/Users/bsahane/.cursor/mcp.json`:
 ## 📁 File Locations
 
 ```
-/Users/bsahane/Developer/cursor/mcp-proxmox/
+~/mcp-proxmox/
 ├── PROXMOX_RESOURCES_REPORT.md          (Detailed analysis report)
 ├── proxmox_resources_output.json         (Raw data in JSON format)
 ├── list_proxmox_resources.py             (Reusable Python script)

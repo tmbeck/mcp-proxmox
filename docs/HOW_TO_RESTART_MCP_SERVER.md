@@ -104,7 +104,7 @@ Use proxmox-list-all-nodes-from-all-clusters
 
 Make sure your `.env` file has:
 ```bash
-cd /Users/bsahane/Developer/cursor/mcp-proxmox
+cd ~/mcp-proxmox
 cat .env | grep PROXMOX_CLUSTERS
 ```
 
@@ -116,7 +116,7 @@ PROXMOX_CLUSTERS=production,staging
 ### Check 2: Verify Server Loads
 
 ```bash
-cd /Users/bsahane/Developer/cursor/mcp-proxmox
+cd ~/mcp-proxmox
 source .venv/bin/activate
 python -c "from proxmox_mcp.server import server; print('✅ Server loads OK')"
 ```

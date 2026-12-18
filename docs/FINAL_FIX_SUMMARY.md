@@ -99,7 +99,7 @@ PROXMOX_CLUSTER_staging_TIER="staging"
 ```json
 {
   "proxmox-mcp": {
-    "command": "/Users/bsahane/Developer/cursor/mcp-proxmox/.venv/bin/python",
+    "command": "~/mcp-proxmox/.venv/bin/python",
     "args": ["-m", "proxmox_mcp.server"],
     "env": {
       "PROXMOX_CLUSTERS": "production,staging",
@@ -223,7 +223,7 @@ You should see:
 Run these to verify everything works:
 
 ```bash
-cd /Users/bsahane/Developer/cursor/mcp-proxmox
+cd ~/mcp-proxmox
 source .venv/bin/activate
 
 # Test multi-cluster detection

@@ -65,7 +65,7 @@ I called `mcp_proxmox-mcp_proxmox-list-nodes` and it only returned ONE node ("pv
 
 ### Step 1: Verify Fixes Are in Place
 ```bash
-cd /Users/bsahane/Developer/cursor/mcp-proxmox
+cd ~/mcp-proxmox
 
 # Check that server.py has the fixes
 grep -A 20 "def get_client" src/proxmox_mcp/server.py

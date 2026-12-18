@@ -151,7 +151,7 @@ The AI handles calling each cluster separately and combining results.
 Run the test script to verify everything works:
 
 ```bash
-cd /Users/bsahane/Developer/cursor/mcp-proxmox
+cd ~/mcp-proxmox
 source .venv/bin/activate
 python test_multi_cluster_server.py
 ```

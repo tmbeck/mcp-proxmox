@@ -221,7 +221,7 @@ Edit `~/.cursor/mcp.json`:
     "proxmox-mcp": {
       "command": "python",
       "args": ["-m", "proxmox_mcp.server"],
-      "cwd": "/Users/bsahane/Developer/cursor/mcp-proxmox"
+      "cwd": "~/mcp-proxmox"
     }
   }
 }
@@ -236,7 +236,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
     "proxmox-mcp": {
       "command": "python",
       "args": ["-m", "proxmox_mcp.server"],
-      "cwd": "/Users/bsahane/Developer/cursor/mcp-proxmox"
+      "cwd": "~/mcp-proxmox"
     }
   }
 }

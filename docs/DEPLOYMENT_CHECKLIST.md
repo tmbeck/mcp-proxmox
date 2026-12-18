@@ -86,7 +86,7 @@
 
 ### ✅ .env File
 ```
-Location: /Users/bsahane/Developer/cursor/mcp-proxmox/.env
+Location: ~/mcp-proxmox/.env
 Size: 1.8 KB
 Status: ✓ Created and configured
 Content:

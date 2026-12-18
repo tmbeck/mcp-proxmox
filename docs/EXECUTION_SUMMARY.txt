@@ -146,7 +146,7 @@ The MCP Server is fully operational and ready for:
 ================================================================================
 
 .env File Location:
-  /Users/bsahane/Developer/cursor/mcp-proxmox/.env
+  ~/mcp-proxmox/.env
 
 Multi-Cluster Configuration:
   PROXMOX_CLUSTERS=production,staging

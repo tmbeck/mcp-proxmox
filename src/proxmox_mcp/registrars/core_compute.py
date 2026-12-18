@@ -8,6 +8,20 @@ from mcp.server.fastmcp import FastMCP
 from ..tool_hints import DATA_LOSS_TOOL_ANNOTATIONS, conditional_data_loss_meta
 
 
+def _resolve_guest(
+    client: Any,
+    guest_type: str,
+    vmid: Optional[int],
+    name: Optional[str],
+    node: Optional[str],
+) -> Any:
+    if guest_type == "qemu":
+        return client.resolve_vm(vmid=vmid, name=name, node=node)
+    if guest_type == "lxc":
+        return client.resolve_lxc(vmid=vmid, name=name, node=node)
+    raise ValueError("guest_type must be 'qemu' or 'lxc'")
+
+
 def register_core_compute_tools(
     server: FastMCP,
     get_client: Callable[[], Any],
@@ -1088,23 +1102,25 @@ def register_core_compute_tools(
         vmid: Optional[int] = None,
         name: Optional[str] = None,
         node: Optional[str] = None,
+        guest_type: str = "qemu",
     ) -> List[Dict[str, Any]]:
         client = get_client()
-        vm_vmid, vm_node, _ = client.resolve_vm(vmid=vmid, name=name, node=node)
-        return client.list_snapshots(vm_node, vm_vmid)
+        vm_vmid, vm_node, _ = _resolve_guest(client, guest_type, vmid, name, node)
+        return client.list_snapshots(vm_node, vm_vmid, guest_type)
 
     @server.tool("proxmox-create-snapshot")
     async def proxmox_create_snapshot(
         vmid: Optional[int] = None,
         name: Optional[str] = None,
         node: Optional[str] = None,
+        guest_type: str = "qemu",
         snapname: str = "",
         description: Optional[str] = None,
         vmstate: bool = False,
         dry_run: bool = False,
     ) -> Dict[str, Any]:
         client = get_client()
-        vm_vmid, vm_node, _ = client.resolve_vm(vmid=vmid, name=name, node=node)
+        vm_vmid, vm_node, _ = _resolve_guest(client, guest_type, vmid, name, node)
         if not snapname:
             raise ValueError("snapname is required")
         if dry_run:
@@ -1116,11 +1132,16 @@ def register_core_compute_tools(
                     "vmid": vm_vmid,
                     "snapname": snapname,
                     "description": description,
-                    "vmstate": vmstate,
+                    **({"vmstate": vmstate} if guest_type == "qemu" else {}),
                 },
             }
         upid = client.create_snapshot(
-            vm_node, vm_vmid, name=snapname, description=description, vmstate=vmstate
+            vm_node,
+            vm_vmid,
+            name=snapname,
+            description=description,
+            vmstate=vmstate,
+            guest_type=guest_type,
         )
         return {"upid": upid}
 
@@ -1129,12 +1150,13 @@ def register_core_compute_tools(
         vmid: Optional[int] = None,
         name: Optional[str] = None,
         node: Optional[str] = None,
+        guest_type: str = "qemu",
         snapname: str = "",
         dry_run: bool = False,
     ) -> Dict[str, Any]:
         """Permanently delete a snapshot and its recoverable point-in-time state."""
         client = get_client()
-        vm_vmid, vm_node, _ = client.resolve_vm(vmid=vmid, name=name, node=node)
+        vm_vmid, vm_node, _ = _resolve_guest(client, guest_type, vmid, name, node)
         if not snapname:
             raise ValueError("snapname is required")
         if dry_run:
@@ -1143,7 +1165,9 @@ def register_core_compute_tools(
                 "action": "delete-snapshot",
                 "params": {"node": vm_node, "vmid": vm_vmid, "snapname": snapname},
             }
-        upid = client.delete_snapshot(vm_node, vm_vmid, name=snapname)
+        upid = client.delete_snapshot(
+            vm_node, vm_vmid, name=snapname, guest_type=guest_type
+        )
         return {"upid": upid}
 
     @server.tool(
@@ -1154,6 +1178,7 @@ def register_core_compute_tools(
         vmid: Optional[int] = None,
         name: Optional[str] = None,
         node: Optional[str] = None,
+        guest_type: str = "qemu",
         snapname: str = "",
         dry_run: bool = False,
         wait: bool = True,
@@ -1162,7 +1187,7 @@ def register_core_compute_tools(
     ) -> Dict[str, Any]:
         """Roll back to a snapshot and discard guest state created after that snapshot."""
         client = get_client()
-        vm_vmid, vm_node, _ = client.resolve_vm(vmid=vmid, name=name, node=node)
+        vm_vmid, vm_node, _ = _resolve_guest(client, guest_type, vmid, name, node)
         if not snapname:
             raise ValueError("snapname is required")
         if dry_run:
@@ -1171,7 +1196,9 @@ def register_core_compute_tools(
                 "action": "rollback-snapshot",
                 "params": {"node": vm_node, "vmid": vm_vmid, "snapname": snapname},
             }
-        upid = client.rollback_snapshot(vm_node, vm_vmid, name=snapname)
+        upid = client.rollback_snapshot(
+            vm_node, vm_vmid, name=snapname, guest_type=guest_type
+        )
         result: Dict[str, Any] = {"upid": upid}
         if wait:
             result["status"] = client.wait_task(
@@ -1184,6 +1211,7 @@ def register_core_compute_tools(
         vmid: Optional[int] = None,
         name: Optional[str] = None,
         node: Optional[str] = None,
+        guest_type: str = "qemu",
         mode: str = "snapshot",
         compress: str = "zstd",
         storage: Optional[str] = None,
@@ -1193,7 +1221,7 @@ def register_core_compute_tools(
         poll_interval: float = 5.0,
     ) -> Dict[str, Any]:
         client = get_client()
-        vm_vmid, vm_node, _ = client.resolve_vm(vmid=vmid, name=name, node=node)
+        vm_vmid, vm_node, _ = _resolve_guest(client, guest_type, vmid, name, node)
         if dry_run:
             return {
                 "dry_run": True,
@@ -1230,6 +1258,7 @@ def register_core_compute_tools(
     )
     async def proxmox_restore_vm(
         node: Optional[str] = None,
+        guest_type: str = "qemu",
         vmid: int = 0,
         archive: str = "",
         storage: Optional[str] = None,
@@ -1244,6 +1273,8 @@ def register_core_compute_tools(
         node_id = node or client.default_node
         if not node_id:
             raise ValueError("node is required (or set PROXMOX_DEFAULT_NODE)")
+        if guest_type not in ("qemu", "lxc"):
+            raise ValueError("guest_type must be 'qemu' or 'lxc'")
         if vmid <= 0 or not archive:
             raise ValueError("vmid and archive are required")
         if dry_run:
@@ -1256,6 +1287,7 @@ def register_core_compute_tools(
                     "archive": archive,
                     "storage": storage,
                     "force": force,
+                    "guest_type": guest_type,
                 },
             }
         upid = client.restore_vm(
@@ -1264,6 +1296,7 @@ def register_core_compute_tools(
             archive=archive,
             storage=storage or client.default_storage,
             force=force,
+            guest_type=guest_type,
         )
         result: Dict[str, Any] = {"upid": upid}
         if wait:

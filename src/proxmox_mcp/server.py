@@ -19,6 +19,7 @@ from .registrars.clusters import register_cluster_tools
 from .registrars.core_admin import register_core_admin_tools
 from .registrars.core_compute import register_core_compute_tools
 from .registrars.notes import register_notes_tools
+from .registrars.platform import register_platform_tools
 from .registrars.provisioning import register_provisioning_tools
 
 
@@ -114,6 +115,12 @@ register_provisioning_tools(server, get_client)
 
 
 register_notes_tools(server, get_client)
+
+
+# ---------- LXC parity, HA, cluster, node, storage ----------
+
+
+register_platform_tools(server, get_client)
 
 
 def main(argv: Optional[List[str]] = None) -> None:

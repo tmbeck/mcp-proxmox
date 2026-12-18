@@ -66,6 +66,44 @@ PROXMOX_ENV_FILE="$HOME/.config/proxmox-mcp/proxmox.env"
 
 If neither is set, the server searches for `.env` from the current working directory upward.
 
+## Create the Proxmox API token
+
+Run on any node of the cluster as `root` (PVE 8.x/9.x). A dedicated `@pve` user keeps the token out of `root@pam`:
+
+```bash
+pveum user add mcp@pve --comment "proxmox-mcp"
+# Privilege-separated token: it gets only the ACLs you grant the token itself.
+pveum user token add mcp@pve mcp --privsep 1 --comment "proxmox-mcp"
+# -> prints full-tokenid "mcp@pve!mcp" and the secret ONCE. Copy the secret now.
+```
+
+Grant roles to **both** the user and the token (a privsep token's rights are the intersection of the two). Pick one tier:
+
+```bash
+# A) Read-only: discovery, metrics, HA/SDN/backup-job listings, node disks/services/updates.
+for who in "--users mcp@pve" "--tokens mcp@pve!mcp"; do
+  pveum acl modify / $who --roles PVEAuditor
+done
+
+# B) Full management: VM/CT lifecycle, storage, HA, pools.
+pveum role add MCPNetwork --privs "Sys.AccessNetwork,Sys.Syslog"   # download-url, OCI pull, journal
+for who in "--users mcp@pve" "--tokens mcp@pve!mcp"; do
+  pveum acl modify / $who --roles PVEAdmin
+  pveum acl modify / $who --roles MCPNetwork
+done
+```
+
+`PVEAdmin` deliberately lacks `Permissions.Modify` (`proxmox-assign-permission`) and `Sys.Modify` (privileged containers). Grant those, or `Administrator`, only if you need them. Scope `PVEVMAdmin` to `/pool/<name>` instead of `/` to fence the agent into one pool.
+
+Verify what the token can actually do:
+
+```bash
+pveum user token permissions mcp@pve mcp
+curl -sk -H "Authorization: PVEAPIToken=mcp@pve!mcp=<secret>" https://<host>:8006/api2/json/version
+```
+
+A `401 Unauthorized` from every tool means the token ID/secret pair is wrong, or the token was deleted or expired. On PVE 9.2+ you can regenerate a token's secret in place (Datacenter → Permissions → API Tokens); otherwise `pveum user token remove` and re-add it.
+
 ## Env File Contents
 
 - Copy `.env.example` to `.env` and edit values:
@@ -212,9 +250,9 @@ For full Linux provisioning, the Cloud-Init helpers now follow Proxmox's native 
 
 ## Compatibility
 
-- Python: automated CI currently runs on Python `3.11`.
+- Python: requires Python `3.14` (`requires-python = ">=3.14"`).
 - Client library: the project targets `proxmoxer>=2.0.1`.
-- Proxmox VE: live validation has been performed against Proxmox VE `9.1.6`.
+- Proxmox VE: live validation has been performed against Proxmox VE `9.1.6`. Tools added for 9.2/9.3 coverage were checked against the official 9.3 API schema, not a live 9.2+ cluster.
 - Patch releases within `9.1.x` are expected to be compatible; other major/minor releases are treated as unverified.
 - The MCP server prints a stderr warning when a connected cluster reports a Proxmox VE version outside the tested `9.1.x` series.
 - `proxmox-get-cluster-version-compatibility` and `proxmox-get-all-cluster-status` also expose the detected version and compatibility verdict as MCP tool data.
@@ -349,6 +387,12 @@ Format below per tool:
   - Answer: `{ "upid": "UPID:..." }`
 - `proxmox-delete-lxc` / `proxmox-start-lxc` / `proxmox-stop-lxc` / `proxmox-configure-lxc`
   - Manage container lifecycle and config; `proxmox-delete-lxc` permanently deletes container data
+- `proxmox-reboot-lxc` / `proxmox-shutdown-lxc` (`timeout`, `force_stop`)
+- `proxmox-clone-lxc` / `proxmox-migrate-lxc` (restart-mode) / `proxmox-resize-lxc-disk` (`rootfs` or `mpN`)
+- Snapshot, backup and restore tools accept `guest_type: "lxc"` (see below)
+
+### VM power extras
+- `proxmox-suspend-vm` (`todisk=true` hibernates) / `proxmox-resume-vm`
 
 ### Cloud-init & networking
 - `proxmox-cloudinit-set`
@@ -435,6 +479,26 @@ In that example, the user and network settings map to Proxmox-native `ciuser`, `
   - Manage snapshots; deleting a snapshot permanently removes that recovery point, and rollback discards newer guest state
 - `proxmox-backup-vm` / `proxmox-restore-vm`
   - Run vzdump and restore archives; `force=true` on restore can overwrite existing VM state
+- All snapshot/backup/restore tools take `guest_type` (`qemu` default, or `lxc`)
+- `proxmox-list-backup-jobs` / `proxmox-list-replication-jobs`
+  - Scheduled vzdump and storage-replication jobs
+- `proxmox-storage-download-url`
+  - Node downloads an ISO / CT template / `import` disk image from a URL (optional checksum); public hosts need `PROXMOX_ALLOWED_URLS`
+- `proxmox-oci-pull` (PVE 9.1+)
+  - Pull an OCI image (e.g. `docker.io/library/alpine:3.22`) as an LXC template; the registry host must be private or allowlisted
+- `proxmox-storage-delete-volume`
+  - Permanently delete an ISO, template, backup or disk volume (`dry_run` supported)
+
+### Cluster and high availability
+- `proxmox-cluster-resources` (`type`: vm|storage|node|sdn) / `proxmox-next-vmid`
+- `proxmox-ha-status` / `proxmox-ha-list-resources` / `proxmox-ha-list-rules` (PVE 9.x affinity rules)
+- `proxmox-ha-add-resource` (`sid` = `vm:100` or `ct:100`) / `proxmox-ha-remove-resource` (`purge` on 9.1+)
+- `proxmox-sdn-list`
+  - SDN zones and vnets
+
+### Node administration (read-only)
+- `proxmox-node-network` / `proxmox-node-disks` (SMART, wearout) / `proxmox-node-services`
+- `proxmox-node-updates` (pending APT updates) / `proxmox-node-journal` (`lastentries`, `since`, `until`)
 
 ### Metrics and monitoring
 - `proxmox-vm-metrics`

@@ -266,13 +266,21 @@ class ProxmoxClient:
     def get_node_status(self, node: str) -> Dict[str, Any]:
         return self._api.nodes(node).status.get()
 
+    def _guest_resources(self, guest_type: str) -> List[Dict[str, Any]]:
+        # PVE only accepts type=vm|storage|node|sdn; "vm" returns qemu and lxc.
+        return [
+            r
+            for r in self._api.cluster.resources.get(type="vm")
+            if r.get("type") == guest_type
+        ]
+
     def list_vms(
         self,
         node: Optional[str] = None,
         status: Optional[str] = None,
         search: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        vms = self._api.cluster.resources.get(type="vm")
+        vms = self._guest_resources("qemu")
         if node:
             vms = [v for v in vms if v.get("node") == node]
         if status:
@@ -288,7 +296,7 @@ class ProxmoxClient:
         status: Optional[str] = None,
         search: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        lxcs = self._api.cluster.resources.get(type="lxc")
+        lxcs = self._guest_resources("lxc")
         if node:
             lxcs = [c for c in lxcs if c.get("node") == node]
         if status:
@@ -305,7 +313,7 @@ class ProxmoxClient:
     ) -> List[Dict[str, Any]]:
         templates = [
             vm
-            for vm in self._api.cluster.resources.get(type="vm")
+            for vm in self._guest_resources("qemu")
             if vm.get("template")
         ]
         if node:
@@ -323,7 +331,7 @@ class ProxmoxClient:
         name: Optional[str] = None,
         node: Optional[str] = None,
     ) -> Tuple[int, str, Dict[str, Any]]:
-        resources = self._api.cluster.resources.get(type="vm")
+        resources = self._guest_resources("qemu")
         candidates: List[Dict[str, Any]] = []
         if vmid is not None:
             candidates = [r for r in resources if r.get("vmid") == vmid]
@@ -367,7 +375,7 @@ class ProxmoxClient:
         name: Optional[str] = None,
         node: Optional[str] = None,
     ) -> Tuple[int, str, Dict[str, Any]]:
-        resources = self._api.cluster.resources.get(type="lxc")
+        resources = self._guest_resources("lxc")
         candidates: List[Dict[str, Any]] = []
         if vmid is not None:
             candidates = [r for r in resources if r.get("vmid") == vmid]
@@ -1244,8 +1252,15 @@ class ProxmoxClient:
     def template_vm(self, node: str, vmid: int) -> str:
         return self._api.nodes(node).qemu(vmid).template.post()
 
-    def list_snapshots(self, node: str, vmid: int) -> List[Dict[str, Any]]:
-        return self._api.nodes(node).qemu(vmid).snapshot.get()
+    def _guest(self, node: str, vmid: int, guest_type: str = "qemu") -> Any:
+        if guest_type not in ("qemu", "lxc"):
+            raise ValueError("guest_type must be 'qemu' or 'lxc'")
+        return getattr(self._api.nodes(node), guest_type)(vmid)
+
+    def list_snapshots(
+        self, node: str, vmid: int, guest_type: str = "qemu"
+    ) -> List[Dict[str, Any]]:
+        return self._guest(node, vmid, guest_type).snapshot.get()
 
     def create_snapshot(
         self,
@@ -1254,17 +1269,24 @@ class ProxmoxClient:
         name: str,
         description: Optional[str] = None,
         vmstate: bool = False,
+        guest_type: str = "qemu",
     ) -> str:
-        params: Dict[str, Any] = {"snapname": name, "vmstate": int(vmstate)}
+        params: Dict[str, Any] = {"snapname": name}
+        if guest_type == "qemu":  # LXC snapshots have no RAM state
+            params["vmstate"] = int(vmstate)
         if description:
             params["description"] = description
-        return self._api.nodes(node).qemu(vmid).snapshot.post(**params)
+        return self._guest(node, vmid, guest_type).snapshot.post(**params)
 
-    def delete_snapshot(self, node: str, vmid: int, name: str) -> str:
-        return self._api.nodes(node).qemu(vmid).snapshot(name).delete()
+    def delete_snapshot(
+        self, node: str, vmid: int, name: str, guest_type: str = "qemu"
+    ) -> str:
+        return self._guest(node, vmid, guest_type).snapshot(name).delete()
 
-    def rollback_snapshot(self, node: str, vmid: int, name: str) -> str:
-        return self._api.nodes(node).qemu(vmid).snapshot(name).rollback.post()
+    def rollback_snapshot(
+        self, node: str, vmid: int, name: str, guest_type: str = "qemu"
+    ) -> str:
+        return self._guest(node, vmid, guest_type).snapshot(name).rollback.post()
 
     def backup_vm(
         self,
@@ -1286,11 +1308,20 @@ class ProxmoxClient:
         archive: str,
         storage: Optional[str] = None,
         force: bool = False,
+        guest_type: str = "qemu",
     ) -> str:
-        params: Dict[str, Any] = {"vmid": vmid, "archive": archive, "force": int(force)}
+        # Restore = create with an archive: qemu takes `archive`, lxc `ostemplate`+`restore`.
+        params: Dict[str, Any] = {"vmid": vmid}
+        if guest_type == "lxc":
+            params.update(ostemplate=archive, restore=1)
+        elif guest_type == "qemu":
+            params["archive"] = archive
+        else:
+            raise ValueError("guest_type must be 'qemu' or 'lxc'")
+        params["force"] = int(force)
         if storage:
             params["storage"] = storage
-        return self._api.nodes(node).qemu.restore.post(**params)
+        return getattr(self._api.nodes(node), guest_type).post(**params)
 
     # -------- Metrics --------
     def vm_metrics(

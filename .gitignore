@@ -246,3 +246,4 @@ venv/
 env/
 ENV/
 .agent-graph/
+proxmox_resources_output.json
